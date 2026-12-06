@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Интуиция</title>
+<style>
+  :root { --bg:#12141c; --card:#1c2030; --accent:#f2c94c; --text:#e8eaf0; --muted:#9aa0b4; --green:#3f7a45; --red:#7a3f3f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); padding:24px; position:relative; }
+  /* ВСПЫШКИ: только экран, 3 секунды, потом возврат. Никаких постоянных зелёных/красных карточек. */
+  body.flash::before { content:""; position:fixed; inset:0; z-index:50; pointer-events:none; animation:flashfade 3s ease-out forwards; }
+  body.flash.gn::before { background:rgba(40,160,60,.55); }  /* зелёная вспышка — верный ответ */
+  body.flash.rd::before { background:rgba(200,30,40,.55); }  /* красная вспышка — ошибка */
+  @keyframes flashfade { 0%{opacity:1} 100%{opacity:0} }
+  h1 { text-align:center; margin:0 0 4px; font-size:28px; letter-spacing:1px; }
+
+  .overlay { position:fixed; inset:0; background:var(--bg); z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:24px; }
+  .overlay.hidden { display:none; }
+  .logo { font-size:44px; font-weight:800; letter-spacing:2px; color:var(--accent); }
+  .collab { font-size:18px; color:var(--muted); max-width:560px; line-height:1.5; }
+  .collab b { color:var(--accent); font-weight:600; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  .overlay button { background:var(--accent); color:#12141c; border:none; border-radius:10px; padding:14px 34px; font-size:17px; font-weight:700; cursor:pointer; }
+  .overlay button.no { background:#2c3142; color:var(--text); }
+  .overlay button:hover { filter:brightness(1.08); }
+  .sub { font-size:13px; color:var(--muted); margin-top:6px; }
+  .question { font-size:30px; font-weight:700; letter-spacing:1px; min-height:42px; }
+
+  #game { display:none; }
+  .sub { text-align:center; color:var(--muted); margin-bottom:14px; font-size:14px; }
+  .top { display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:16px; flex-wrap:wrap; }
+  .lives { font-size:18px; font-weight:600; color:var(--accent); }
+  .lives .cnt { display:inline-block; }
+  .lives .h { color:#ff5252; }
+  .lives .used { color:#4a4f5c; }
+  .hint { text-align:center; font-size:14px; color:var(--muted); margin:-8px 0 14px; min-height:18px; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-bottom:18px; }
+  .chip { background:var(--card); border:1px solid #2c3142; border-radius:20px; padding:8px 16px; font-size:13px; color:var(--muted); cursor:pointer; user-select:none; }
+  .chip:hover { border-color:#4a5266; }
+  .chip.sel { border-color:var(--accent); color:var(--accent); }
+  .chip.gone { display:none; }                     /* угадана — ИСЧЕЗАЕТ, а не зелёная навсегда */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px; max-width:960px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid #2c3142; border-radius:14px; padding:15px; text-align:center; cursor:pointer; user-select:none; position:relative; }
+  .card:hover { border-color:#4a5266; }
+  .card.sel { border-color:var(--accent); box-shadow:0 0 0 2px rgba(242,201,76,.25); }
+  .card.gone { display:none; }                     /* угадана — ИСЧЕЗАЕТ, а не зелёная навсегда */
+  .mark { position:absolute; top:-6px; right:-6px; background:var(--accent); color:#12141c; font-weight:800; font-size:15px; width:22px; height:22px; border-radius:50%; display:none; align-items:center; justify-content:center; box-shadow:0 0 0 2px var(--bg); z-index:2; }
+  .mark.on { display:flex; }
+  .photo { background:#0a0c12; border-radius:10px; padding:9px 0; margin-bottom:7px; }
+  .flag { width:60px; height:42px; border-radius:6px; margin:0 auto 4px; box-shadow:0 0 0 1px #2c3142; }
+  .flag svg { width:100%; height:100%; display:block; }
+  .card h3 { margin:0; font-size:18px; font-weight:600; color:var(--accent); }
+  .club { font-size:13px; color:var(--muted); margin-top:2px; }
+  .top button { background:var(--accent); color:#12141c; border:none; border-radius:8px; padding:10px 20px; font-size:14px; font-weight:600; cursor:pointer; }
+  .top button:disabled { opacity:.35; cursor:default; }
+  #result { max-width:900px; margin:18px auto 0; padding:15px; border-radius:14px; text-align:center; font-size:17px; display:none; }
+  #result.win { background:#1b3a1f; border:1px solid #3f7a45; display:block; }
+  #result.lose { background:#3a1b1b; border:1px solid #7a3f3f; display:block; }
+  #result .back { background:#2c3142; color:var(--text); border:none; border-radius:8px; padding:8px 18px; font-size:13px; cursor:pointer; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div class="overlay" id="menu">
+  <div class="logo">GigaChat</div>
+  <div class="collab">игра сделана в коллаборации <b>GigaChat × Немчинов</b> — мы собрали эту «Интуицию» вместе: 11 футболистов, 12 тем, одна тема — фейк. Угадай, какая тема к какому игроку.</div>
+  <div class="row">
+    <button id="startBtn">Начать игру</button>
+    <button id="noBtn" class="no">Нет</button>
+  </div>
+  <div class="sub">11 футболистов · 12 тем · 2 жизни · «1 из 3»</div>
+</div>
+
+<div class="overlay hidden" id="ask">
+  <div class="question">сосал?</div>
+  <div class="row">
+    <button id="askYes">Да</button>
+    <button id="askNo" class="no">Нет</button>
+  </div>
+</div>
+
+<div id="game">
+  <h1>ИНТУИЦИЯ</h1>
+  <div class="sub">11 футболистов · 12 тем · одна тема — фейк. Выбери игрока → тыкни тему. «1 из 3» — значки над 3 карточками.</div>
+  <div class="top">
+    <div class="lives">Жизни: <span class="cnt" id="livesText">❤️❤️</span></div>
+    <button id="oneOfThree">1 из 3</button>
+  </div>
+  <div class="hint" id="hint"></div>
+  <div class="bar" id="chips"></div>
+  <div class="grid" id="grid"></div>
+  <div id="result"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var PLAYERS = [
+  ["Иван Ракитич","hr",8,"Севилья"],
+  ["Фермин Лопес","es",19,"Барселона"],
+  ["Жуан Канселу","pt",20,"Манчестер Сити"],
+  ["Давидс","nl",34,"Аякс"],
+  ["Головин","ru",17,"Монако"],
+  ["Платини","fr",10,"Ювентус"],
+  ["Джон Терри","eng",26,"Челси"],
+  ["Иско","es",22,"Реал Мадрид"],
+  ["Дзагоев","ru",12,"ЦСКА"],
+  ["Пайет","fr",7,"Марсель"],
+  ["Санчо","eng",18,"Боруссия Дортмунд"]
+];
+var THEMES = [
+  "Две сборные","Больше всего молодёжных академий","Больше всего аренд",
+  "Больше всего красных карт","Вышел играть в другой фирме, хоть был контракт с другой",
+  "Случайно сыграл матч за другую сборную","Его отец показал факт после его гола",
+  "Больше всего клубов в ЛЧ","Бомбардир Евро 21 века","Хотел порвать кресты",
+  "3 финала еврокубков","Играл открытые квалы"
+];
+var THEME_TO_PLAYER = [0,1,2,3,4,5,6,7,8,9,10]; // тема 0..10 -> игрок 0..10; 11 — фейк
+
+function shuffle(a){ for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;} return a; }
+var chipOrder = shuffle([0,1,2,3,4,5,6,7,8,9,10,11]);
+var cardOrder = shuffle([0,1,2,3,4,5,6,7,8,9,10]);
+
+var lives = 2;
+var selectedCardSlot = -1;
+var oneOfThreeUsed = false;
+var pickingThemeFor13 = false;
+var removedCard = new Array(11).fill(false);
+var removedChip  = new Array(12).fill(false);
+var markedSlots = [];
+
+var menu=document.getElementById("menu");
+var ask=document.getElementById("ask");
+var game=document.getElementById("game");
+var livesText=document.getElementById("livesText");
+var hint=document.getElementById("hint");
+var btn13=document.getElementById("oneOfThree");
+var result=document.getElementById("result");
+var flashTimer=null;
+
+function flagSVG(code){
+  var w=60,h=42,svg="";
+  switch(code){
+    case "hr": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="14" fill="#FF0000"/><rect y="14" width="'+w+'" height="14" fill="#FFFFFF"/><rect y="28" width="'+w+'" height="14" fill="#0000FF"/><g transform="translate(21,7) scale(0.75)"><rect x="0" y="0" width="18" height="25" fill="#FF0000"/><path d="M0 0h18v3.6H0z M0 7.2h18v3.6H0z M0 14.4h18v3.6H0z M0 21.6h18v3.6H0z" fill="#FFFFFF"/><rect x="0" y="0" width="9" height="25" fill="#FF0000"/></g></svg>'; break;
+    case "es": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="10" fill="#C60B1E"/><rect y="10" width="'+w+'" height="22" fill="#FFC400"/><rect y="32" width="'+w+'" height="10" fill="#C60B1E"/></svg>'; break;
+    case "pt": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="24" height="'+h+'" fill="#008000"/><rect x="24" y="0" width="36" height="'+h+'" fill="#FF0000"/><g transform="translate(24,13)"><circle cx="10" cy="13" r="8" fill="none" stroke="#FFC400" stroke-width="1.2"/><line x1="2" y1="23" x2="18" y2="3" stroke="#FFC400" stroke-width="1"/><path d="M10 3 L15 9 L10 15 L5 9 Z" fill="#FFC400"/><g transform="translate(5.8,7.8) scale(0.48)"><rect x="0" y="0" width="9" height="11" fill="#FF0000"/><circle cx="1.8" cy="2.7" r="1.2" fill="#FFFFFF"/><circle cx="4.5" cy="2.7" r="1.2" fill="#FFFFFF"/><circle cx="7.2" cy="2.7" r="1.2" fill="#FFFFFF"/><circle cx="1.8" cy="5.4" r="1.2" fill="#FFFFFF"/><circle cx="7.2" cy="5.4" r="1.2" fill="#FFFFFF"/></g></g></svg>'; break;
+    case "nl": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="14" fill="#AE0000"/><rect y="14" width="'+w+'" height="14" fill="#FFFFFF"/><rect y="28" width="'+w+'" height="14" fill="#14357A"/></svg>'; break;
+    case "ru": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="14" fill="#FFFFFF"/><rect y="14" width="'+w+'" height="14" fill="#14357A"/><rect y="28" width="'+w+'" height="14" fill="#FF0000"/></svg>'; break;
+    case "fr": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="20" height="'+h+'" fill="#14357A"/><rect x="20" y="0" width="20" height="'+h+'" fill="#FFFFFF"/><rect x="40" y="0" width="20" height="'+h+'" fill="#FF0000"/></svg>'; break;
+    case "gb": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="'+h+'" fill="#012169"/><path d="M0 0 L'+w+' '+h+' M'+w+' 0 L0 '+h+'" stroke="#FFFFFF" stroke-width="3"/><path d="M0 0 L'+w+' '+h+' M'+w+' 0 L0 '+h+'" stroke="#C8102E" stroke-width="1.2"/><rect y="'+Math.round(h/2-2)+'" width="'+w+'" height="3" fill="#C8102E"/><rect x="'+Math.round(w/2-2)+'" y="0" width="3" height="'+h+'" fill="#C8102E"/></svg>'; break;
+    case "eng": svg='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg"><rect y="0" width="'+w+'" height="'+h+'" fill="#FFFFFF"/><rect y="'+Math.round(h/2-2)+'" width="'+w+'" height="5" fill="#C8102E"/><rect x="'+Math.round(w/2-2)+'" y="0" width="5" height="'+h+'" fill="#C8102E"/></svg>'; break;
+    default: svg='<svg viewBox="0 0 '+w+' '+h+'"><rect width="'+w+'" height="'+h+'" fill="#3a4256"/></svg>';
+  }
+  return svg;
+}
+function renderLives(){ var s=""; for(var i=0;i<2;i++){ s+=(i<lives)?'<span class="h">❤️</span>':'<span class="used">🖤</span>'; } livesText.innerHTML=s; }
+function setHint(t){ hint.textContent=t; }
+function clearMarks(){ markedSlots=[]; var ms=document.querySelectorAll(".mark"); for(var i=0;i<ms.length;i++) ms[i].classList.remove("on"); }
+
+/* Вспышка экрана: 'gn' — зелёная (верно), 'rd' — красная (ошибка). 3 секунды, потом возврат.
+   Один таймер: новая вспышка перезапускает отсчёт, после последней — гаснет. Не залипает. */
+function flash(kind){
+  if(flashTimer!==null) clearTimeout(flashTimer);
+  document.body.classList.remove("flash","gn","rd");
+  void document.body.offsetWidth;              // перезапуск animation
+  document.body.classList.add("flash", kind);
+  flashTimer=setTimeout(function(){ document.body.classList.remove("flash","gn","rd"); flashTimer=null; }, 3000);
+}
+
+function showGame(){
+  menu.classList.add("hidden"); ask.classList.add("hidden");
+  game.style.display="block";
+  buildChips(); buildGrid(); renderLives();
+}
+
+function buildChips(){
+  var chips=document.getElementById("chips"); chips.innerHTML="";
+  for(var pos=0;pos<chipOrder.length;pos++){
+    var themeIdx=chipOrder[pos];
+    var el=document.createElement("div"); el.className="chip"; el.id="chip"+pos;
+    el.textContent=(pos+1)+". "+THEMES[themeIdx];
+    el.setAttribute("data-theme", String(themeIdx));
+    el.addEventListener("click", onChipClick(pos));
+    chips.appendChild(el);
+  }
+}
+function buildGrid(){
+  var grid=document.getElementById("grid"); grid.innerHTML="";
+  for(var pos=0;pos<cardOrder.length;pos++){
+    var playerIdx=cardOrder[pos];
+    var card=document.createElement("div"); card.className="card"; card.id="card"+pos;
+    var mark=document.createElement("div"); mark.className="mark"; mark.textContent="✱"; card.appendChild(mark);
+    var photoDiv=document.createElement("div"); photoDiv.className="photo";
+    var flagDiv=document.createElement("div"); flagDiv.className="flag";
+    flagDiv.innerHTML=flagSVG(PLAYERS[playerIdx][1]);
+    photoDiv.appendChild(flagDiv);
+    card.appendChild(photoDiv);
+    var h3=document.createElement("h3"); h3.textContent=PLAYERS[playerIdx][0]; card.appendChild(h3);
+    var clubP=document.createElement("div"); clubP.className="club";
+    clubP.textContent="#"+PLAYERS[playerIdx][2]+" · "+PLAYERS[playerIdx][3]; card.appendChild(clubP);
+    card.setAttribute("data-player", String(playerIdx));
+    card.addEventListener("click", onCardClick(pos));
+    grid.appendChild(card);
+  }
+}
+function onCardClick(slot){
+  return function(){
+    if(removedCard[slot]) return;
+    selectedCardSlot = (selectedCardSlot===slot) ? -1 : slot;
+    refreshSel();
+  };
+}
+function onChipClick(slot){
+  return function(){
+    result.style.display="none";
+    if(removedChip[slot]){ setHint("Эта тема уже убрана (исчезла)."); return; }
+    if(pickingThemeFor13){
+      pickingThemeFor13=false;
+      var themeIdx=parseInt(document.getElementById("chip"+slot).getAttribute("data-theme"),10);
+      var ownerPlayerIdx=(themeIdx===11)?null:THEME_TO_PLAYER[themeIdx];
+      if(ownerPlayerIdx===null){
+        removedChip[slot]=true;
+        document.getElementById("chip"+slot).classList.add("gone");   /* фейк — исчезает */
+        btn13.style.display="none";
+        setHint("Это фейк-тема. Она исчезла, жизнь не снята. Кнопка «1 из 3» исчезла.");
+        clearMarks();
+      } else {
+        var ownerPos=cardOrder.indexOf(ownerPlayerIdx);
+        var keep=[ownerPos], pool=[];
+        for(var p=0;p<11;p++){ if(p!==ownerPos && !removedCard[p]) pool.push(p); }
+        shuffle(pool);
+        keep.push(pool[0]); keep.push(pool[1]);
+        markedSlots=keep;
+        for(var k=0;k<keep.length;k++){
+          var m=document.querySelector("#card"+keep[k]+" .mark");
+          if(m) m.classList.add("on");
+        }
+        btn13.disabled=true; btn13.style.opacity=.35;
+        setHint("«1 из 3»: значки над 3 карточками (владелец темы + 2 случайных). Играйте как обычно.");
+      }
+      renderLives();
+      return;
+    }
+    if(selectedCardSlot===-1){ setHint("Сначала выберите игрока (клик по карточке)."); return; }
+    var chipThemeIdx=parseInt(document.getElementById("chip"+slot).getAttribute("data-theme"),10);
+    var cardPlayerIdx=parseInt(document.getElementById("card"+selectedCardSlot).getAttribute("data-player"),10);
+    var card=document.getElementById("card"+selectedCardSlot);
+    var chip=document.getElementById("chip"+slot);
+    if(chipThemeIdx!==11 && THEME_TO_PLAYER[chipThemeIdx]===cardPlayerIdx){
+      /* ВЕРНО: весь экран зелёный 3 сек (flash('gn')), затем возврат.
+         Игрок и тема ИСЧЕЗАЮТ (display:none), а не остаются зелёными навсегда. */
+      removedCard[selectedCardSlot]=true; removedChip[slot]=true;
+      card.classList.add("gone"); card.classList.remove("sel");
+      chip.classList.add("gone"); chip.classList.remove("sel");
+      selectedCardSlot=-1; refreshSel();
+      flash("gn");                                  /* зелёная вспышка 3 сек → гаснет */
+      checkWin();
+    } else {
+      lives--; renderLives();
+      chip.classList.remove("sel"); card.classList.remove("sel");
+      selectedCardSlot=-1; refreshSel();
+      flash("rd");                                  /* красная вспышка 3 сек → гаснет */
+      if(lives<=0) endLose();
+      else setHint("Не та тема (или фейк). Жизней осталось: "+lives);
+    }
+  };
+}
+function refreshSel(){
+  var cards=document.querySelectorAll(".card");
+  for(var i=0;i<cards.length;i++){
+    if(removedCard[i]){ cards[i].classList.remove("sel"); continue; }
+    cards[i].classList.toggle("sel", i===selectedCardSlot);
+  }
+  var chips=document.querySelectorAll(".chip");
+  for(var j=0;j<chips.length;j++) chips[j].classList.remove("sel");
+}
+function allCardsRemoved(){ for(var i=0;i<11;i++){ if(!removedCard[i]) return false; } return true; }
+function checkWin(){
+  if(allCardsRemoved()){
+    clearMarks();
+    if(flashTimer!==null){ clearTimeout(flashTimer); flashTimer=null; document.body.classList.remove("flash","gn","rd"); }
+    result.className="win";
+    result.innerHTML="<strong>Победа</strong> — все 11 игроков угаданы, фейк исчез со стола.<br><button class='back' onclick='location.reload()'>В меню</button>";
+    result.style.display="block"; killAll();
+  }
+}
+function endLose(){
+  clearMarks();
+  if(flashTimer!==null){ clearTimeout(flashTimer); flashTimer=null; document.body.classList.remove("flash","gn","rd"); }
+  result.className="lose";
+  result.innerHTML="<strong>Поражение</strong> — жизни кончились (0/2).<br><button class='back' onclick='location.reload()'>В меню</button>";
+  result.style.display="block"; killAll();
+}
+function killAll(){
+  var chips=document.querySelectorAll(".chip");
+  for(var i=0;i<chips.length;i++){ chips[i].style.cursor="default"; chips[i].removeEventListener("click",onChipClick); }
+  var cards=document.querySelectorAll(".card");
+  for(var j=0;j<cards.length;j++){ cards[j].style.cursor="default"; cards[j].removeEventListener("click",onCardClick); }
+  btn13.disabled=true; btn13.style.opacity=.35;
+}
+
+document.getElementById("startBtn").addEventListener("click", function(){
+  menu.classList.add("hidden"); ask.classList.remove("hidden");
+});
+document.getElementById("askYes").addEventListener("click", showGame);
+document.getElementById("askNo").addEventListener("click", function(){
+  ask.querySelector(".question").textContent="Игра окончена";
+  ask.querySelector(".row").style.display="none";
+  var p=document.createElement("div"); p.className="sub";
+  p.textContent="Вы нажали «Нет». GigaChat × Немчинов — «Интуиция». Обновите страницу, чтобы сыграть.";
+  ask.appendChild(p);
+});
+btn13.addEventListener("click", function(){
+  if(oneOfThreeUsed || lives<=0) return;
+  pickingThemeFor13=true; selectedCardSlot=-1; refreshSel(); clearMarks();
+  setHint("«1 из 3» — кликните по ТЕМЕ. Не фейк → значки над 3 карточками; фейк → исчезнет, жизнь не снимется.");
+  renderLives();
+});
+})();
+</script>
+</body>
+</html>
